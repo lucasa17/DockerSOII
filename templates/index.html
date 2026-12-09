@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle de Estacionamento • Flask &amp; PostgreSQL</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Controle de Estacionamento</h1>
+        <p>Container Web (Python Flask) + Container Banco Relacional (PostgreSQL)</p>
+      </div>
+      <span class="db-pill">
+        {% if usando_postgres %}
+          PostgreSQL Conectado
+        {% else %}
+          SQLite Local (Desenvolvimento)
+        {% endif %}
+      </span>
+    </div>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alerts">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Estacionados Agora</div>
+        <div class="stat-value">{{ total_estacionados }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Já Retirados</div>
+        <div class="stat-value">{{ total_retirados }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total de Registros</div>
+        <div class="stat-value">{{ total_geral }}</div>
+      </div>
+    </section>
+
+    {% if veiculo_destaque %}
+      <section class="card ticket-highlight">
+        <div class="ticket-qr">
+          <img src="{{ qr_destaque }}" alt="QR Code de retirada {{ veiculo_destaque.codigo_retirada }}">
+        </div>
+        <div class="ticket-info">
+          <div class="stat-label">Ticket de Retirada Gerado</div>
+          <div class="ticket-code">{{ veiculo_destaque.codigo_retirada }}</div>
+          <div>
+            <strong>Placa:</strong> <span class="plate-badge">{{ veiculo_destaque.placa }}</span>
+            {% if veiculo_destaque.modelo %}
+              &nbsp;•&nbsp; <strong>Modelo:</strong> {{ veiculo_destaque.modelo }}
+            {% endif %}
+            {% if veiculo_destaque.cor %}
+              &nbsp;•&nbsp; <strong>Cor:</strong> {{ veiculo_destaque.cor }}
+            {% endif %}
+          </div>
+          <div style="margin-top: 6px; color: var(--muted); font-size: 0.88rem;">
+            Entrada registrada em {{ veiculo_destaque.entrada_em | format_brt }}
+          </div>
+          <div class="ticket-actions no-print">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('baixar_qrcode', veiculo_id=veiculo_destaque.id, download=1) }}">
+              Baixar QR Code
+            </a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">
+              Imprimir Ticket
+            </button>
+            <a class="btn btn-success btn-sm" href="{{ url_for('retirar_por_codigo', codigo=veiculo_destaque.codigo_retirada) }}">
+              Abrir Página de Retirada
+            </a>
+          </div>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="forms-grid">
+      <div class="card" style="margin-bottom: 0;">
+        <h2>Registrar Entrada de Veículo</h2>
+        <form action="{{ url_for('criar_veiculo') }}" method="POST">
+          <div class="form-row">
+            <div class="field">
+              <label for="placa">Placa do Carro *</label>
+              <input
+                type="text"
+                id="placa"
+                name="placa"
+                class="uppercase-input"
+                placeholder="Ex: ABC1D23"
+                maxlength="10"
+                required
+              >
+            </div>
+            <div class="field">
+              <label for="modelo">Modelo (opcional)</label>
+              <input type="text" id="modelo" name="modelo" placeholder="Ex: Onix, Civic, Corolla" maxlength="80">
+            </div>
+            <div class="field">
+              <label for="cor">Cor (opcional)</label>
+              <input type="text" id="cor" name="cor" placeholder="Ex: Prata, Preto" maxlength="40">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Salvar Carro &amp; Gerar QR Code</button>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom: 0;">
+        <h2>Retirar por Código</h2>
+        <form action="{{ url_for('buscar_para_retirada') }}" method="POST">
+          <div class="field" style="margin-bottom: 14px;">
+            <label for="codigo">Código de Retirada</label>
+            <input
+              type="text"
+              id="codigo"
+              name="codigo"
+              class="uppercase-input"
+              placeholder="Ex: EST-A9F3K2"
+              maxlength="16"
+              required
+            >
+          </div>
+          <button type="submit" class="btn btn-success" style="width: 100%;">
+            Validar Código para Retirada
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card no-print">
+      <div class="toolbar">
+        <h2 style="margin: 0;">Veículos no Banco de Dados</h2>
+        <form class="search-form" method="GET" action="{{ url_for('index') }}">
+          <input type="hidden" name="status" value="{{ filtro_status }}">
+          <input
+            type="text"
+            name="busca"
+            value="{{ busca }}"
+            placeholder="Buscar por placa ou código..."
+          >
+          <button type="submit" class="btn btn-outline btn-sm">Buscar</button>
+          {% if busca %}
+            <a href="{{ url_for('index', status=filtro_status) }}" class="btn btn-outline btn-sm">Limpar</a>
+          {% endif %}
+        </form>
+        <div class="filter-pills">
+          <a class="pill {% if filtro_status == 'todos' %}active{% endif %}" href="{{ url_for('index', status='todos', busca=busca) }}">Todos</a>
+          <a class="pill {% if filtro_status == 'estacionado' %}active{% endif %}" href="{{ url_for('index', status='estacionado', busca=busca) }}">Estacionados</a>
+          <a class="pill {% if filtro_status == 'retirado' %}active{% endif %}" href="{{ url_for('index', status='retirado', busca=busca) }}">Retirados</a>
+        </div>
+      </div>
+
+      {% if veiculos %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Placa</th>
+                <th>Veículo</th>
+                <th>Código de Retirada</th>
+                <th>Status</th>
+                <th>Entrada / Retirada</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for v in veiculos %}
+                <tr>
+                  <td><span class="plate-badge">{{ v.placa }}</span></td>
+                  <td>
+                    <div>{{ v.modelo or "Não informado" }}</div>
+                    <small style="color: var(--muted);">{{ v.cor or "Cor não informada" }}</small>
+                  </td>
+                  <td><span class="code-chip">{{ v.codigo_retirada }}</span></td>
+                  <td>
+                    <span class="status-badge status-{{ v.status }}">
+                      {{ "Estacionado" if v.status == "estacionado" else "Retirado" }}
+                    </span>
+                  </td>
+                  <td>
+                    <div><small><strong>Ent:</strong> {{ v.entrada_em | format_brt }}</small></div>
+                    {% if v.retirado_em %}
+                      <div><small style="color: var(--muted);"><strong>Ret:</strong> {{ v.retirado_em | format_brt }}</small></div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="actions-cell">
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        data-id="{{ v.id }}"
+                        data-placa="{{ v.placa }}"
+                        data-codigo="{{ v.codigo_retirada }}"
+                        data-qr="{{ qr_por_id[v.id] }}"
+                        data-url="{{ url_for('retirar_por_codigo', codigo=v.codigo_retirada) }}"
+                        data-download="{{ url_for('baixar_qrcode', veiculo_id=v.id, download=1) }}"
+                        onclick="abrirModalQr(this)"
+                      >
+                        QR Code
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        data-id="{{ v.id }}"
+                        data-placa="{{ v.placa }}"
+                        data-modelo="{{ v.modelo or '' }}"
+                        data-cor="{{ v.cor or '' }}"
+                        data-status="{{ v.status }}"
+                        onclick="abrirModalEditar(this)"
+                      >
+                        Editar
+                      </button>
+
+                      {% if v.status == "estacionado" %}
+                        <form action="{{ url_for('retirar_veiculo', veiculo_id=v.id) }}" method="POST" style="display:inline;">
+                          <button type="submit" class="btn btn-success btn-sm">Retirar</button>
+                        </form>
+                      {% endif %}
+
+                      <form
+                        action="{{ url_for('excluir_veiculo', veiculo_id=v.id) }}"
+                        method="POST"
+                        style="display:inline;"
+                        onsubmit="return confirm('Deseja realmente excluir o registro da placa {{ v.placa }}?');"
+                      >
+                        <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">
+          Nenhum veículo encontrado. Adicione uma placa acima para gerar o primeiro ticket com QR Code.
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card no-print">
+      <h2>Histórico Relacional de Eventos (Tabela <code>historico_eventos</code>)</h2>
+      {% if eventos_recentes %}
+        <ul class="events-list">
+          {% for ev in eventos_recentes %}
+            <li>
+              <div>
+                <span class="event-type">{{ ev.tipo_evento }}</span>
+                <span>{{ ev.descricao }}</span>
+              </div>
+              <small style="color: var(--muted);">{{ ev.criado_em | format_brt }}</small>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p style="color: var(--muted); margin: 0;">Nenhum evento registrado ainda.</p>
+      {% endif %}
+    </section>
+  </main>
+
+  <!-- Modal QR Code -->
+  <div id="modal-qr" class="modal-backdrop" onclick="fecharSeForFundo(event, 'modal-qr')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>QR Code de Retirada — <span id="qr-placa"></span></h3>
+        <button type="button" class="close-btn" onclick="fecharModal('modal-qr')">&times;</button>
+      </div>
+      <div class="modal-qr-body">
+        <img id="qr-imagem" src="" alt="QR Code de Retirada">
+        <div style="margin-top: 12px;">
+          <div style="font-size: 0.82rem; color: var(--muted);">Código Aleatório de Retirada</div>
+          <div id="qr-codigo" class="ticket-code" style="font-size: 1.25rem; margin-bottom: 6px;"></div>
+        </div>
+        <div class="ticket-actions" style="justify-content: center;">
+          <a id="qr-download" href="#" class="btn btn-primary btn-sm">Baixar PNG</a>
+          <a id="qr-retirar-link" href="#" class="btn btn-success btn-sm">Abrir Tela de Retirada</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Veículo -->
+  <div id="modal-editar" class="modal-backdrop" onclick="fecharSeForFundo(event, 'modal-editar')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Atualizar Veículo</h3>
+        <button type="button" class="close-btn" onclick="fecharModal('modal-editar')">&times;</button>
+      </div>
+      <form id="form-editar" method="POST">
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="edit-placa">Placa *</label>
+          <input type="text" id="edit-placa" name="placa" class="uppercase-input" maxlength="10" required>
+        </div>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="edit-modelo">Modelo</label>
+          <input type="text" id="edit-modelo" name="modelo" maxlength="80">
+        </div>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="edit-cor">Cor</label>
+          <input type="text" id="edit-cor" name="cor" maxlength="40">
+        </div>
+        <div class="field" style="margin-bottom: 16px;">
+          <label for="edit-status">Status</label>
+          <select id="edit-status" name="status">
+            <option value="estacionado">Estacionado</option>
+            <option value="retirado">Retirado</option>
+          </select>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn btn-outline" onclick="fecharModal('modal-editar')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function abrirModalQr(btn) {
+      document.getElementById("qr-placa").textContent = btn.dataset.placa;
+      document.getElementById("qr-codigo").textContent = btn.dataset.codigo;
+      document.getElementById("qr-imagem").src = btn.dataset.qr;
+      document.getElementById("qr-download").href = btn.dataset.download;
+      document.getElementById("qr-retirar-link").href = btn.dataset.url;
+      document.getElementById("modal-qr").classList.add("open");
+    }
+
+    function abrirModalEditar(btn) {
+      document.getElementById("form-editar").action = `/veiculos/${btn.dataset.id}/atualizar`;
+      document.getElementById("edit-placa").value = btn.dataset.placa;
+      document.getElementById("edit-modelo").value = btn.dataset.modelo;
+      document.getElementById("edit-cor").value = btn.dataset.cor;
+      document.getElementById("edit-status").value = btn.dataset.status;
+      document.getElementById("modal-editar").classList.add("open");
+    }
+
+    function fecharModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function fecharSeForFundo(event, id) {
+      if (event.target.id === id) {
+        fecharModal(id);
+      }
+    }
+  </script>
+</body>
+</html>

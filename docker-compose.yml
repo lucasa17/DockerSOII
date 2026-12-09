@@ -1,0 +1,47 @@
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    container_name: estacionamento-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: estacionamento_user
+      POSTGRES_PASSWORD: estacionamento_pass
+      POSTGRES_DB: estacionamento_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U estacionamento_user -d estacionamento_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - estacionamento-net
+
+  web:
+    build: .
+    container_name: estacionamento-web
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql://estacionamento_user:estacionamento_pass@db:5432/estacionamento_db
+      SECRET_KEY: estacionamento-flask-secret-key
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - estacionamento-net
+
+volumes:
+  db-data:
+
+networks:
+  estacionamento-net:
+    driver: bridge
+
+
+networks:
+  estacionamento-net:
+    driver: bridge

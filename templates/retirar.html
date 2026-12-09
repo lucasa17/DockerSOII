@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retirada {{ veiculo.codigo_retirada }} • Estacionamento</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Ticket de Retirada</h1>
+        <p>Validação por Código Aleatório e QR Code</p>
+      </div>
+      <a href="{{ url_for('index') }}" class="btn btn-outline btn-sm">Voltar ao Painel</a>
+    </div>
+  </header>
+
+  <main class="container" style="max-width: 680px;">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alerts">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="card ticket-highlight">
+      <div class="ticket-qr">
+        <img src="{{ qr_uri }}" alt="QR Code {{ veiculo.codigo_retirada }}">
+      </div>
+      <div class="ticket-info">
+        <div class="stat-label">Código de Retirada</div>
+        <div class="ticket-code">{{ veiculo.codigo_retirada }}</div>
+
+        <p style="margin: 6px 0;">
+          <strong>Placa:</strong> <span class="plate-badge">{{ veiculo.placa }}</span>
+        </p>
+        <p style="margin: 6px 0;">
+          <strong>Modelo:</strong> {{ veiculo.modelo or "Não informado" }}
+          &nbsp;•&nbsp;
+          <strong>Cor:</strong> {{ veiculo.cor or "Não informada" }}
+        </p>
+        <p style="margin: 6px 0;">
+          <strong>Status:</strong>
+          <span class="status-badge status-{{ veiculo.status }}">
+            {{ "Estacionado" if veiculo.status == "estacionado" else "Retirado" }}
+          </span>
+        </p>
+        <p style="margin: 6px 0; color: var(--muted); font-size: 0.88rem;">
+          <strong>Entrada:</strong> {{ veiculo.entrada_em | format_brt }}<br>
+          {% if veiculo.retirado_em %}
+            <strong>Retirada:</strong> {{ veiculo.retirado_em | format_brt }}
+          {% endif %}
+        </p>
+
+        <div class="ticket-actions">
+          {% if veiculo.status == "estacionado" %}
+            <form action="{{ url_for('retirar_por_codigo', codigo=veiculo.codigo_retirada) }}" method="POST">
+              <button type="submit" class="btn btn-success">Confirmar Retirada do Veículo</button>
+            </form>
+          {% endif %}
+          <a href="{{ url_for('baixar_qrcode', veiculo_id=veiculo.id, download=1) }}" class="btn btn-outline">
+            Baixar QR Code
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

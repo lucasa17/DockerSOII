@@ -1,0 +1,305 @@
+Eu mesmo estou escrevendo isso, porque imagino estar nervoso na hora.
+
+Isso é uma aplicação flask de forma visível
+
+Criar um container
+
+================================================================================
+GUIA COMPLETO DE APRESENTAÇÃO — DOCKER + FLASK + POSTGRESQL (ESTACIONAMENTO)
+================================================================================
+
+Respira fundo! Tudo já está pronto e funcionando. Se der branco na hora, é só
+seguir a ordem abaixo passo a passo.
+
+--------------------------------------------------------------------------------
+0. O QUE FALAR NO COMEÇO (RESUMO EM 20 SEGUNDOS)
+--------------------------------------------------------------------------------
+- "Este projeto usa dois containers Docker que conversam entre si:"
+  1) Container `estacionamento-web` (Python + Flask): interface visual para
+     registrar entrada de carros pela placa, atualizar, retirar, excluir e
+     gerar automaticamente um código aleatório com QR Code para retirada.
+  2) Container `estacionamento-db` (PostgreSQL 16): banco de dados relacional
+     com duas tabelas ligadas entre si (`veiculos` e `historico_eventos`),
+     salvando os dados em um volume persistente (`db-data`).
+
+- Endereços no navegador:
+  * Sistema principal: http://localhost:5000
+  * Verificação de saúde (JSON): http://localhost:5000/health
+
+
+--------------------------------------------------------------------------------
+1. VER QUAIS CONTAINERS ESTÃO RODANDO E QUAIS NÃO ESTÃO
+--------------------------------------------------------------------------------
+# Ver APENAS os containers que estão rodando agora:
+docker ps
+
+# Ver TODOS os containers (os que estão rodando + os parados/finalizados):
+docker ps -a
+
+# Ver o status específico dos containers deste projeto (Docker Compose):
+docker compose ps
+docker compose ps -a
+
+
+--------------------------------------------------------------------------------
+2. CRIAR E INICIAR TODOS OS CONTAINERS (DO ZERO OU APÓS ALTERAÇÕES)
+--------------------------------------------------------------------------------
+# Construir a imagem do Flask (Dockerfile) e subir TODOS os containers em
+# segundo plano (libera o terminal para continuar digitando comandos):
+docker compose up --build -d
+
+# Subir todos os containers sem reconstruir a imagem (mais rápido):
+docker compose up -d
+
+# Subir vendo os logs ao vivo direto na tela (Ctrl+C para sair dos logs):
+docker compose up --build
+
+# (Extra - caso queira mostrar a criação manual da imagem a partir do Dockerfile):
+docker build -t estacionamento-web .
+docker images
+
+
+--------------------------------------------------------------------------------
+3. INICIAR, PARAR E REINICIAR UM POR UM (CONTAINER POR CONTAINER)
+--------------------------------------------------------------------------------
+Os nomes dos serviços no `docker-compose.yml` são `db` e `web`.
+Os nomes dos containers são `estacionamento-db` e `estacionamento-web`.
+
+# Iniciar APENAS o banco de dados primeiro:
+docker compose up -d db
+
+# Iniciar APENAS a aplicação Flask depois:
+docker compose up -d web
+
+# Se os containers já existem mas estão parados, iniciar um por um:
+docker compose start db
+docker compose start web
+# (Ou usando o comando Docker direto pelo nome do container):
+docker start estacionamento-db
+docker start estacionamento-web
+
+# Parar apenas um container específico (ex: parar só o site Flask):
+docker compose stop web
+# (Ou: docker stop estacionamento-web)
+
+# Reiniciar apenas um container:
+docker compose restart web
+
+
+--------------------------------------------------------------------------------
+4. FINALIZAR / PARAR TODOS OS CONTAINERS
+--------------------------------------------------------------------------------
+# Apenas parar todos os containers (eles continuam criados e os dados salvos):
+docker compose stop
+
+# Parar e remover os containers e a rede (MAS MANTÉM os dados no volume):
+docker compose down
+
+# Parar, remover containers, rede E APAGAR o volume do banco (zera tudo do zero):
+docker compose down -v
+
+
+--------------------------------------------------------------------------------
+5. FUNÇÕES ESPECIAIS PARA CHAMAR ATENÇÃO NA APRESENTAÇÃO
+--------------------------------------------------------------------------------
+
+A) Mostrar os logs em tempo real (mostra as requisições chegando no Flask):
+   docker compose logs -f
+   docker compose logs -f web    # só logs do Python Flask
+   docker compose logs -f db     # só logs do PostgreSQL
+
+B) Entrar dentro do container do Banco Relacional (PostgreSQL) e fazer SQL ao vivo:
+   docker exec -it estacionamento-db psql -U estacionamento_user -d estacionamento_db
+
+   Comandos rápidos lá dentro do `psql`:
+   \dt                                -- lista as tabelas (veiculos, historico_eventos)
+   SELECT * FROM veiculos;            -- mostra os carros salvos e códigos
+   SELECT * FROM historico_eventos;   -- mostra a tabela relacional de eventos
+   \q                                 -- sai do psql
+
+C) Entrar no terminal (shell) dentro do container Flask:
+   docker exec -it estacionamento-web bash
+   # Lá dentro você pode digitar `ls` para mostrar os arquivos no `/app` e `exit` para sair.
+
+D) Mostrar consumo de CPU, Memória RAM e Rede dos containers em tempo real:
+   docker stats
+   # (Aperte Ctrl+C para sair)
+
+E) Mostrar volumes (onde os dados ficam salvos mesmo se apagar os containers):
+   docker volume ls
+
+F) Mostrar as redes Docker (como `web` acha `db` pelo nome):
+   docker network ls
+
+G) Provar persistência ao vivo (truque clássico de apresentação!):
+   1. Cadastre um carro no site (ex: ABC1D23) e mostre o QR Code gerado.
+   2. Rode `docker compose down` (remove os containers!).
+   3. Rode `docker ps -a` para mostrar que não existe mais nenhum container.
+   4. Rode `docker compose up -d` para recriar os containers do zero.
+   5. Atualize o navegador: o carro ABC1D23 e o código continuam lá por causa do volume `db-data`!
+
+
+--------------------------------------------------------------------------------
+6. ROTEIRO SUGERIDO NA HORA DA APRESENTAÇÃO (5 MINUTOS)
+--------------------------------------------------------------------------------
+1. Mostre `docker ps -a` (tudo limpo ou parado).
+2. Rode `docker compose up --build -d` e depois `docker compose ps` (os 2 rodando).
+3. Abra http://localhost:5000:
+   - Adicione uma placa (ex: `ABC1D23`, modelo `Onix`, cor `Prata`).
+   - Mostre o código aleatório (`EST-XXXXXX`) e o QR Code gerados na hora.
+   - Clique em "Editar" para atualizar um dado do carro.
+   - Clique em "Validar Código para Retirada" ou "Abrir Página de Retirada" do QR Code e confirme a retirada.
+   - Exclua um registro de teste para demonstrar o DELETE.
+4. No terminal, abra o `psql` (item 5B) e rode `SELECT * FROM veiculos;` e
+   `SELECT * FROM historico_eventos;` para provar o banco relacional funcionando.
+5. Finalize mostrando `docker compose down` e `docker ps -a`.
+
+================================================================================
+GUIA COMPLETO DE APRESENTAÇÃO — DOCKER + FLASK + POSTGRESQL (ESTACIONAMENTO)
+================================================================================
+
+Respira fundo! Tudo já está pronto e funcionando. Se der branco na hora, é só
+seguir a ordem abaixo passo a passo.
+
+--------------------------------------------------------------------------------
+0. O QUE FALAR NO COMEÇO (RESUMO EM 20 SEGUNDOS)
+--------------------------------------------------------------------------------
+- "Este projeto usa dois containers Docker que conversam entre si:"
+  1) Container `estacionamento-web` (Python + Flask): interface visual para
+     registrar entrada de carros pela placa, atualizar, retirar, excluir e
+     gerar automaticamente um código aleatório com QR Code para retirada.
+  2) Container `estacionamento-db` (PostgreSQL 16): banco de dados relacional
+     com duas tabelas ligadas entre si (`veiculos` e `historico_eventos`),
+     salvando os dados em um volume persistente (`db-data`).
+
+- Endereços no navegador:
+  * Sistema principal: http://localhost:5000
+  * Verificação de saúde (JSON): http://localhost:5000/health
+
+
+--------------------------------------------------------------------------------
+1. VER QUAIS CONTAINERS ESTÃO RODANDO E QUAIS NÃO ESTÃO
+--------------------------------------------------------------------------------
+# Ver APENAS os containers que estão rodando agora:
+docker ps
+
+# Ver TODOS os containers (os que estão rodando + os parados/finalizados):
+docker ps -a
+
+# Ver o status específico dos containers deste projeto (Docker Compose):
+docker compose ps
+docker compose ps -a
+
+
+--------------------------------------------------------------------------------
+2. CRIAR E INICIAR TODOS OS CONTAINERS (DO ZERO OU APÓS ALTERAÇÕES)
+--------------------------------------------------------------------------------
+# Construir a imagem do Flask (Dockerfile) e subir TODOS os containers em
+# segundo plano (libera o terminal para continuar digitando comandos):
+docker compose up --build -d
+
+# Subir todos os containers sem reconstruir a imagem (mais rápido):
+docker compose up -d
+
+# Subir vendo os logs ao vivo direto na tela (Ctrl+C para sair dos logs):
+docker compose up --build
+
+# (Extra - caso queira mostrar a criação manual da imagem a partir do Dockerfile):
+docker build -t estacionamento-web .
+docker images
+
+
+--------------------------------------------------------------------------------
+3. INICIAR, PARAR E REINICIAR UM POR UM (CONTAINER POR CONTAINER)
+--------------------------------------------------------------------------------
+Os nomes dos serviços no `docker-compose.yml` são `db` e `web`.
+Os nomes dos containers são `estacionamento-db` e `estacionamento-web`.
+
+# Iniciar APENAS o banco de dados primeiro:
+docker compose up -d db
+
+# Iniciar APENAS a aplicação Flask depois:
+docker compose up -d web
+
+# Se os containers já existem mas estão parados, iniciar um por um:
+docker compose start db
+docker compose start web
+# (Ou usando o comando Docker direto pelo nome do container):
+docker start estacionamento-db
+docker start estacionamento-web
+
+# Parar apenas um container específico (ex: parar só o site Flask):
+docker compose stop web
+# (Ou: docker stop estacionamento-web)
+
+# Reiniciar apenas um container:
+docker compose restart web
+
+
+--------------------------------------------------------------------------------
+4. FINALIZAR / PARAR TODOS OS CONTAINERS
+--------------------------------------------------------------------------------
+# Apenas parar todos os containers (eles continuam criados e os dados salvos):
+docker compose stop
+
+# Parar e remover os containers e a rede (MAS MANTÉM os dados no volume):
+docker compose down
+
+# Parar, remover containers, rede E APAGAR o volume do banco (zera tudo do zero):
+docker compose down -v
+
+
+--------------------------------------------------------------------------------
+5. FUNÇÕES ESPECIAIS PARA CHAMAR ATENÇÃO NA APRESENTAÇÃO
+--------------------------------------------------------------------------------
+
+A) Mostrar os logs em tempo real (mostra as requisições chegando no Flask):
+   docker compose logs -f
+   docker compose logs -f web    # só logs do Python Flask
+   docker compose logs -f db     # só logs do PostgreSQL
+
+B) Entrar dentro do container do Banco Relacional (PostgreSQL) e fazer SQL ao vivo:
+   docker exec -it estacionamento-db psql -U estacionamento_user -d estacionamento_db
+
+   Comandos rápidos lá dentro do `psql`:
+   \dt                                -- lista as tabelas (veiculos, historico_eventos)
+   SELECT * FROM veiculos;            -- mostra os carros salvos e códigos
+   SELECT * FROM historico_eventos;   -- mostra a tabela relacional de eventos
+   \q                                 -- sai do psql
+
+C) Entrar no terminal (shell) dentro do container Flask:
+   docker exec -it estacionamento-web bash
+   # Lá dentro você pode digitar `ls` para mostrar os arquivos no `/app` e `exit` para sair.
+
+D) Mostrar consumo de CPU, Memória RAM e Rede dos containers em tempo real:
+   docker stats
+   # (Aperte Ctrl+C para sair)
+
+E) Mostrar volumes (onde os dados ficam salvos mesmo se apagar os containers):
+   docker volume ls
+
+F) Mostrar as redes Docker (como `web` acha `db` pelo nome):
+   docker network ls
+
+G) Provar persistência ao vivo (truque clássico de apresentação!):
+   1. Cadastre um carro no site (ex: ABC1D23) e mostre o QR Code gerado.
+   2. Rode `docker compose down` (remove os containers!).
+   3. Rode `docker ps -a` para mostrar que não existe mais nenhum container.
+   4. Rode `docker compose up -d` para recriar os containers do zero.
+   5. Atualize o navegador: o carro ABC1D23 e o código continuam lá por causa do volume `db-data`!
+
+
+--------------------------------------------------------------------------------
+6. ROTEIRO SUGERIDO NA HORA DA APRESENTAÇÃO (5 MINUTOS)
+--------------------------------------------------------------------------------
+1. Mostre `docker ps -a` (tudo limpo ou parado).
+2. Rode `docker compose up --build -d` e depois `docker compose ps` (os 2 rodando).
+3. Abra http://localhost:5000:
+   - Adicione uma placa (ex: `ABC1D23`, modelo `Onix`, cor `Prata`).
+   - Mostre o código aleatório (`EST-XXXXXX`) e o QR Code gerados na hora.
+   - Clique em "Editar" para atualizar um dado do carro.
+   - Clique em "Validar Código para Retirada" ou "Abrir Página de Retirada" do QR Code e confirme a retirada.
+   - Exclua um registro de teste para demonstrar o DELETE.
+4. No terminal, abra o `psql` (item 5B) e rode `SELECT * FROM veiculos;` e
+   `SELECT * FROM historico_eventos;` para provar o banco relacional funcionando.
+5. Finalize mostrando `docker compose down` e `docker ps -a`.
